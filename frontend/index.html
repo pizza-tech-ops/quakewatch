@@ -9,6 +9,7 @@
     body { margin: 0; font-family: sans-serif; }
     #controls { padding: 8px; background: #f4f4f4; }
     #map { height: calc(100vh - 40px); }
+    #status { margin-left: 12px; font-size: 0.9em; color: #555; }
   </style>
 </head>
 <body>
@@ -16,13 +17,15 @@
     Min mag: <input id="minMag" type="number" value="2.5" step="0.1" />
     Days: <input id="days" type="number" value="30" />
     <button id="search">Search</button>
+    <span id="status"></span>
   </div>
   <div id="map"></div>
 
   <script>
     const map = L.map('map').setView([44.0, -120.5], 6);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap'
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
+      referrerPolicy: 'strict-origin-when-cross-origin'
     }).addTo(map);
 
     let markers = [];
@@ -30,20 +33,31 @@
     document.getElementById('search').onclick = async () => {
       const minMag = document.getElementById('minMag').value;
       const days = document.getElementById('days').value;
+      const status = document.getElementById('status');
+
+      status.textContent = 'Fetching…';
 
       // clear old markers
       markers.forEach(m => map.removeLayer(m));
       markers = [];
 
-      const res = await fetch(`http://127.0.0.1:8000/quakes?min_mag=${minMag}&days=${days}`);
-      const quakes = await res.json();
+      try {
+        const res = await fetch(`http://127.0.0.1:8000/quakes?min_mag=${minMag}&days=${days}&refresh=true`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const quakes = await res.json();
 
-      quakes.forEach(q => {
-        const m = L.marker([q.lat, q.lon])
-          .bindPopup(`${q.mag} — ${q.place}<br>${q.time_utc}`)
-          .addTo(map);
-        markers.push(m);
-      });
+        quakes.forEach(q => {
+          const m = L.marker([q.lat, q.lon])
+            .bindPopup(`${q.mag} — ${q.place}<br>${q.time_utc}`)
+            .addTo(map);
+          markers.push(m);
+        });
+
+        status.textContent = `Showing ${quakes.length} quake${quakes.length === 1 ? '' : 's'}`;
+      } catch (err) {
+        status.textContent = 'Error: ' + err.message;
+        console.error(err);
+      }
     };
   </script>
 </body>
